@@ -34,7 +34,7 @@ client-side JavaScript**. All interactivity is server round-trips.
 
 | Concern        | How                                                            |
 | -------------- | -------------------------------------------------------------- |
-| Framework      | zfb 6 — zudo-react (owned JSX runtime), zudo-wind (utilities)  |
+| Framework      | zfb 8 — zudo-react (owned JSX runtime), zudo-wind (utilities)  |
 | HTML rendering | `renderToString` from `@takazudo/zfb/zudo-react/server` (`lib/render.ts`) |
 | SSR routes     | `export const prerender = false` — run as a Cloudflare Worker  |
 | Worker binding | `env.DB` (D1) read via `getCloudflareContext<Env>()`           |
@@ -63,11 +63,16 @@ horizontal, `vsp-*` vertical), the type scale, radii, shadows and the
 classes the wind catalog does not provide (`backdrop-blur`, reserved via
 `wind.authoredClasses`).
 
-zfb links the hashed `dist/assets/styles-<hash>.css` only into statically
-generated HTML, and this shop has none — every page is an SSR `Response`.
-So `layouts/shop-layout.tsx` links the fixed path `/assets/app.css`, and
-the postbuild step `scripts/stable-css.mjs` copies the single hashed
-stylesheet to that name (`pnpm build` = `zfb build && node scripts/stable-css.mjs`).
+zfb 8.1 injects the hashed `dist/assets/styles-<hash>.css` into statically
+generated HTML and into managed SSR HTML (a JSX result or `htmlPage(...)`).
+A page can opt out of that injection with `injectHeadAssets = false`
+([#4914](https://github.com/Takazudo/zudo-front-builder/issues/4914)); the
+opt-out still rewrites known stable asset URLs, and neither the injection
+nor the rewrite applies to a raw `Response`. Every route here returns one
+(`lib/render.ts`), so nothing injects the hashed link. `layouts/shop-layout.tsx`
+links the fixed path `/assets/app.css`, and the postbuild step
+`scripts/stable-css.mjs` copies the single hashed stylesheet to that name
+(`pnpm build` = `zfb build && node scripts/stable-css.mjs`).
 
 ## Dependencies
 

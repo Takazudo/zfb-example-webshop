@@ -57,10 +57,12 @@ export default function ShopLayout({
         <meta name="description" content={TAGLINE} />
         <title>{pageTitle}</title>
         {/*
-          Stable stylesheet path. zfb only auto-injects the hashed
-          stylesheet <link> into SSG HTML; this shop is fully SSR, so
-          the layout links it explicitly. `scripts/stable-css.mjs`
-          (postbuild) copies the hashed build output to this path.
+          Stable stylesheet path. These routes return a raw Response,
+          which the production router does not rewrite: 8.1 injects the
+          hashed stylesheet only into JSX / htmlPage results
+          (`injectHeadAssets` opts those out; it does not cover a
+          Response). `scripts/stable-css.mjs` copies the hashed build
+          output to this path.
         */}
         <link rel="stylesheet" href="/assets/app.css" />
       </head>

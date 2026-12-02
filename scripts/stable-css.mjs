@@ -2,17 +2,25 @@
 /**
  * scripts/stable-css.mjs — postbuild step.
  *
- * zfb emits the page-wide stylesheet as `dist/assets/styles-<hash>.css`
- * and injects a `<link rel="stylesheet">` for it ONLY into statically
- * generated (SSG) HTML, as a build-time post-process. This shop is
- * 100% SSR (`prerender = false` everywhere — the catalogue reads live
- * prices from D1), so no SSG HTML exists and nothing injects the link.
+ * zfb emits the page-wide stylesheet as `dist/assets/styles-<hash>.css`.
+ * Since 8.1.0 the production router injects a `<link>` for it into
+ * managed SSR HTML (a JSX result or `htmlPage(...)`). A page can opt
+ * out with `injectHeadAssets = false` (zudo-front-builder#4914); that
+ * flag still rewrites known stable asset URLs, and it does not apply
+ * to a raw `Response`. Strings and raw `Response` results are never
+ * touched.
  *
- * The SSR layout therefore links a STABLE path — `/assets/app.css` —
- * and this script copies the hashed build output to that fixed name so
- * the path the layout hard-codes always resolves. The original hashed
- * file is left in place (long-term-cacheable); the stable copy is just
- * the handle the SSR layout needs.
+ * Every route here returns a raw `Response` (`lib/render.ts`
+ * `htmlResponse`, plus 303 redirects) so one handler can branch on
+ * method, set cookies, and redirect. The router therefore neither
+ * injects the hashed link nor rewrites a URL inside the body.
+ * `injectHeadAssets = false` would not replace this copy.
+ *
+ * The layout links a STABLE path — `/assets/app.css` — and this script
+ * copies the hashed build output to that fixed name so the path always
+ * resolves. The original hashed file is left in place
+ * (long-term-cacheable); the stable copy is the handle the SSR layout
+ * needs.
  */
 
 import { copyFileSync, readdirSync } from "node:fs";
