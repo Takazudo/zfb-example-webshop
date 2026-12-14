@@ -1,33 +1,4 @@
-# Cloudflare Workers Static Assets deploy workflow.
-#
-# Migrated from Cloudflare Pages advanced mode (issue #23). The zfb
-# Cloudflare adapter emits a Workers-ready `dist/` (SSR `dist/_worker.js`
-# + `dist/.assetsignore` that hides the worker source from asset
-# serving), so deploy is a plain `wrangler deploy` driven by
-# `wrangler.toml`.
-#
-# Event-aware two-environment model (mirrors wrangler.toml):
-#   - push to main  -> production Worker `zfb-example-webshop`
-#                      (`wrangler deploy`, top-level config, D1 `webshop`),
-#                      served on the custom domain
-#                      `zfb-example-webshop.takazudomodular.com` and then
-#                      smoke-tested against it
-#   - pull_request  -> per-PR aliased VERSION of the preview Worker
-#                      `zfb-example-webshop-preview` (`wrangler versions
-#                      upload --env preview --preview-alias pr-<N>`,
-#                      D1 `webshop-preview`)
-# The preview path uploads a version instead of deploying (issue #25): a
-# plain `wrangler deploy --env preview` always overwrites the single
-# shared preview Worker, so two concurrent PRs clobber each other (last
-# deploy wins). A per-PR-aliased version instead yields an independent,
-# stable URL (`pr-<N>-zfb-example-webshop-preview.<subdomain>.workers.dev`)
-# and does NOT change the Worker's live traffic. The version still inherits
-# `[env.preview]` bindings, so it stays bound to the `webshop-preview` D1 —
-# a PR never touches the production Worker or its database.
-#
-# The zfb CLI ships as prebuilt platform binaries via the @takazudo/zfb
-# npm package (optionalDependencies select the right binary per OS/arch),
-# so a plain `pnpm install` provides everything — no source build needed.
+# Main deploys the production Worker. PRs upload only to the isolated preview Worker.
 name: Deploy to Cloudflare Workers
 
 on:
@@ -44,7 +15,7 @@ permissions:
 
 concurrency:
   group: deploy-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-deploy:
@@ -79,89 +50,30 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # === D1 MIGRATE (remote) ===
-      # Apply numbered migrations/*.sql to the remote D1 database before
-      # the deploy. Idempotent: wrangler tracks applied migrations in the
-      # d1_migrations table, so a re-run applies only new files.
-      #
-      # Event-aware target: pull_request migrates the PREVIEW database
-      # (`webshop-preview`), push-to-main migrates PRODUCTION (`webshop`).
-      # This mirrors `wrangler.toml`, which binds the preview Worker to its
-      # own DB so a PR never mutates production shop data. The preview DB
-      # lives under `[env.preview]`, so it is only resolvable with
-      # `--env preview`; without it wrangler errors "Couldn't find a D1 DB
-      # with the name or binding 'webshop-preview'". Production lives at
-      # top-level config — no `--env` (there is no `[env.production]`).
+      - name: Package tested Worker
+        env:
+          DEPLOY_MODE: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
+        run: |
+          pnpm package:cf --mode "$DEPLOY_MODE"
+          pnpm exec cf deploy --prebuilt --mode "$DEPLOY_MODE" --dry-run
+
       - name: Apply D1 migrations (remote)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_MODE: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            pnpm exec wrangler d1 migrations apply webshop-preview --env preview --remote
-          else
-            pnpm exec wrangler d1 migrations apply webshop --remote
-          fi
+          db_id=$(node scripts/cf-db-id.mjs "$DEPLOY_MODE")
+          pnpm exec cf d1 migrations apply "$db_id" --mode "$DEPLOY_MODE" --dir ./migrations
 
-      # === DEPLOY PRODUCTION WORKER (push to main) ===
-      # push-to-main deploys production (`zfb-example-webshop`, top-level
-      # config). `wrangler deploy` creates the Worker on first run (no
-      # separate "ensure project exists" step, unlike Pages). PR previews
-      # are NOT deployed here — see "Upload PR preview version" below, which
-      # uploads a per-PR aliased version so concurrent PRs don't overwrite a
-      # shared preview Worker (issue #25).
-      #
-      # This step also applies the `[[routes]]` custom domain from
-      # wrangler.toml, which needs `Zone · Workers Routes · Edit` on
-      # CLOUDFLARE_API_TOKEN in addition to the account-level permissions
-      # everything else uses. Until the shared token carries it, this step
-      # fails on the route with an authentication error even though the Worker
-      # bundle itself uploaded fine — see docs/cloudflare-setup.md.
-      #
-      # set +e is used only so the deploy output is always echoed for
-      # debugging; a non-zero wrangler exit still fails the step.
       - name: Deploy production Worker
-        id: deploy
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set +e
-          # `--env=""` explicitly targets the top-level (production) config.
-          # Because a named environment ([env.preview]) exists, a bare
-          # `wrangler deploy` warns about an unspecified environment; the
-          # empty-string form is wrangler's documented way to select top-level.
-          DEPLOY_OUTPUT=$(pnpm exec wrangler deploy --env="" 2>&1)
-          STATUS=$?
-          set -e
-          echo "$DEPLOY_OUTPUT"
-          if [ "$STATUS" -ne 0 ]; then
-            echo "wrangler deploy failed with status $STATUS" >&2
-            exit "$STATUS"
-          fi
-          # `|| true`: grep exits 1 when no URL is present (e.g. workers.dev
-          # not yet enabled on a first deploy). Under the runner's pipefail
-          # shell that would fail this step even though the deploy succeeded.
-          DEPLOY_URL=$(echo "$DEPLOY_OUTPUT" | grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev' | head -1 || true)
-          echo "deploy_url=${DEPLOY_URL}" >> "$GITHUB_OUTPUT"
+        run: pnpm exec cf deploy --prebuilt --mode production
 
-      # === ENABLE workers.dev + PREVIEW URLs on the preview Worker ===
-      # MUST run before the version upload below. `wrangler versions upload
-      # --preview-alias` only emits the alias URL when the Worker's
-      # subdomain has `previews_enabled` = true: verified on wrangler 4.98.0
-      # and re-verified on 4.121.0 that the command fetches
-      # `.../scripts/<name>/subdomain` and, if
-      # `previews_enabled` is false, skips computing the preview URL
-      # entirely — so the sticky comment would stay "pending" forever and
-      # no working preview would exist. `workers_dev = true` in
-      # wrangler.toml only controls the deployed Worker's `enabled`
-      # (workers.dev) flag; version PREVIEW URLs are the SEPARATE
-      # `previews_enabled` toggle, which a plain `{"enabled":true}` POST
-      # does not set — hence this explicit call.
-      # Tolerant (continue-on-error): 10056 = already configured; on a
-      # brand-new preview Worker the script doesn't exist yet and this 404s
-      # harmlessly until a first upload creates it.
+      # Configure the existing preview Worker's workers.dev and version URL flags.
       - name: Enable preview URLs on preview Worker
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -182,26 +94,7 @@ jobs:
             exit 1
           fi
 
-      # === UPLOAD PR PREVIEW VERSION (per-PR alias) ===
-      # pull_request uploads a per-PR aliased VERSION of the preview Worker
-      # instead of deploying the shared `zfb-example-webshop-preview` Worker
-      # (issue #25). `wrangler versions upload --preview-alias pr-<N>`
-      # publishes a version that is NOT promoted to live traffic and gets
-      # its own stable URL
-      # (`pr-<N>-zfb-example-webshop-preview.<subdomain>.workers.dev`), so
-      # concurrent PRs get independent previews that never clobber each
-      # other. `--env preview` makes the version inherit `[env.preview]`
-      # bindings, so it reads the isolated `webshop-preview` D1 — NEVER the
-      # production `webshop` database. (Verified against wrangler 4.98.0, and
-      # re-verified against 4.121.0, that `--env` and `--preview-alias`
-      # compose and the binding resolves to `webshop-preview`.)
-      #
-      # Tolerant by design (continue-on-error + no hard exit): the upload
-      # needs the `zfb-example-webshop-preview` Worker to already exist with
-      # its workers.dev subdomain enabled. It does today (created during
-      # PR #24), but before that bootstrap the upload can legitimately fail —
-      # treat it as a graceful no-op (the sticky comment posts a "pending"
-      # note) rather than reddening the PR check.
+      # Upload an isolated preview version without moving production traffic.
       - name: Upload PR preview version
         id: preview
         if: github.event_name == 'pull_request'
@@ -213,7 +106,7 @@ jobs:
         run: |
           PREVIEW_ALIAS="pr-${PR_NUMBER}"
           set +e
-          UPLOAD_OUTPUT=$(pnpm exec wrangler versions upload --env preview --preview-alias "$PREVIEW_ALIAS" 2>&1)
+          UPLOAD_OUTPUT=$(pnpm exec cf workers versions create --prebuilt --mode preview --preview-alias "$PREVIEW_ALIAS" 2>&1)
           STATUS=$?
           set -e
           echo "$UPLOAD_OUTPUT"
@@ -257,9 +150,9 @@ jobs:
 
       # === POST-DEPLOY SMOKE TEST (custom domain) ===
       # The only check that can prove the custom domain is really attached and
-      # serving: `wrangler deploy --dry-run` validates the config, and unit
+      # serving: `cf deploy --prebuilt --dry-run` validates the config, and unit
       # tests never touch the edge, but neither makes a request to
-      # `zfb-example-webshop.takazudomodular.com`. Push-to-main only — a PR's
+      # `zfb-example-webshop.zudolab.dev`. Push-to-main only — a PR's
       # per-PR version lives on a workers.dev alias and never owns this domain.
       #
       # Not `continue-on-error`: a reachable-but-broken production site (bad
