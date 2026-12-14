@@ -1,3 +1,4 @@
+# Used by legacy local integration/fixture helpers only. See cloudflare.config.ts for CI deployments.
 name = "zfb-example-webshop"
 compatibility_date = "2026-05-01"
 
@@ -55,9 +56,6 @@ run_worker_first = false
 # CLOUDFLARE_API_TOKEN, on top of the account-level permissions the rest of
 # the deploy uses — see docs/cloudflare-setup.md. Until the token carries it,
 # the deploy's route step fails while the Worker itself still uploads.
-[[routes]]
-pattern = "zfb-example-webshop.takazudomodular.com"
-custom_domain = true
 
 # Production D1 database. The binding name `DB` is what becomes `env.DB`
 # inside an SSR route. `database_id` is produced by `wrangler d1 create`

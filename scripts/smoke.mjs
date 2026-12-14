@@ -39,7 +39,7 @@
 
 // Overridable so the same assertions can be pointed at the workers.dev host
 // when debugging (`SMOKE_URL=https://zfb-example-webshop.takazudo.workers.dev/`).
-const TARGET_URL = process.env.SMOKE_URL ?? "https://zfb-example-webshop.takazudomodular.com/";
+const TARGET_URL = process.env.SMOKE_URL ?? "https://zfb-example-webshop.zudolab.dev/";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const ATTEMPTS = 3;

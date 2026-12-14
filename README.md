@@ -5,7 +5,7 @@ A small, polished **webshop demo** built with
 — zudo-wind utility styling, server-side rendered routes, and a shopping cart
 + accounts backed by **Cloudflare D1**.
 
-**Live:** https://zfb-example-webshop.takazudomodular.com/ — the
+**Live:** https://zfb-example-webshop.zudolab.dev/ — the
 production Cloudflare Worker on its custom domain. The generated
 `https://zfb-example-webshop.takazudo.workers.dev/` host stays enabled and
 serves the same Worker. (The old `https://zfb-example-webshop.pages.dev/`
@@ -187,60 +187,18 @@ owns this repo's `CLOUDFLARE_*` secrets.
 > For an ordered, from-zero walkthrough (API token → GitHub secrets → D1
 > → deploy → verify), see [docs/cloudflare-setup.md](docs/cloudflare-setup.md).
 
-This repo deploys to **Cloudflare Workers Static Assets** (migrated from
-Cloudflare Pages advanced mode — see issue #23). `wrangler.toml` sets
-`main = "./dist/_worker.js"` (the SSR Worker the zfb adapter emits) and an
-`[assets]` block that serves the static build output (the compiled CSS)
-alongside it. The adapter emits `dist/.assetsignore` so the Worker source
-files are never exposed as public assets.
+This repo deploys to **Cloudflare Workers Static Assets**. ZFB builds the Worker and static assets, then its adapter packages those files as Cloudflare Build Output. `cf deploy --prebuilt` deploys that artifact without rebundling.
 
-`.github/workflows/deploy.yml` is **event-aware**:
+- Main uses production mode, production D1 and the existing `zfb-example-webshop` Worker. The new canonical URL is https://zfb-example-webshop.zudolab.dev/. The old host stays active during cutover.
+- PRs use preview mode and the separate `webshop-preview` D1/Worker. A per-PR version upload produces a stable preview alias without changing production traffic or custom domains.
 
-- **Push to `main` → production.** Installs deps, `pnpm build`, applies D1
-  migrations to `webshop` (`wrangler d1 migrations apply webshop --remote`),
-  then `wrangler deploy` — the production Worker `zfb-example-webshop`,
-  reachable at `https://zfb-example-webshop.takazudomodular.com/` and at
-  `https://zfb-example-webshop.takazudo.workers.dev/`. Finally it
-  **smoke-tests the custom domain** (see below).
-- **Pull request → isolated preview.** Same build, but migrates the
-  **separate** `webshop-preview` D1 database
-  (`wrangler d1 migrations apply webshop-preview --env preview --remote`)
-  and then uploads a **per-PR aliased version** of the preview Worker
-  (`wrangler versions upload --env preview --preview-alias pr-<N>`) rather
-  than deploying it. A plain `wrangler deploy --env preview` would overwrite
-  the single shared `zfb-example-webshop-preview` Worker, so two concurrent
-  PRs would clobber each other — last deploy wins (issue #25). An aliased
-  version instead gets its own stable URL
-  (`pr-<N>-zfb-example-webshop-preview.<subdomain>.workers.dev`) and is
-  **not** promoted to live traffic. `--env preview` makes the version
-  inherit the `[env.preview]` bindings, so it reads `webshop-preview` and
-  **a PR never touches the production Worker or its database**. A sticky PR
-  comment links the preview URL.
-
-Both deploys enable the Worker's `workers.dev` subdomain idempotently. That
-is not merely a convenience alias: the PR workflow's `pr-<N>-…workers.dev`
-preview URLs only route while the subdomain is live.
-
-### Custom domain
-
-Production is served on **`zfb-example-webshop.takazudomodular.com`**, declared
-in `wrangler.toml` as a top-level `[[routes]]` entry with `custom_domain = true`
-— which makes Cloudflare create and manage that hostname's DNS record and TLS
-certificate rather than matching an existing zone route pattern.
-
-The route is **production-only, deliberately**. `routes` is an inheritable
-wrangler key, so `[env.preview]` carries an explicit `routes = []` to override
-it; without that line the preview Worker inherits the production route and, in
-wrangler's own words, "deploying this environment will reassign these custom
-domains away from the top-level Worker". PR previews stay on their generated
-`*.workers.dev` aliases.
+The legacy `wrangler.toml` is used only by the local fixture workflow. CI configuration is in `cloudflare.config.ts`, with production-only domains and the existing D1 IDs in both modes.
 
 ### Post-deploy smoke test
 
 `scripts/smoke.mjs` (plain Node, no dependencies) runs from `deploy.yml` after
 every production deploy and requests the custom domain for real — the only
-check that can prove a domain is actually attached, since `wrangler deploy
---dry-run` validates config and unit tests never touch the edge.
+check that can prove a domain is actually attached, since `cf deploy --prebuilt --dry-run` validates config and unit tests never touch the edge.
 
 It asserts HTTP 200 over TLS that validates for the host, an HTML response
 carrying the shop chrome, and — the assertion that matters — **seeded product
@@ -293,7 +251,7 @@ these permissions:
 
 Set **Account Resources → Include → (your account)** and, for the Zone
 permission, **Zone Resources → Include → takazudomodular.com**. The Zone
-permission is what lets `wrangler deploy` create the `[[routes]]` custom domain;
+permission is what lets `cf deploy --prebuilt` apply the custom domains;
 without it the deploy uploads the Worker and then fails on the route step. A
 single token can be shared across all `zfb-example-*` repos if it carries the
 union of every repo's permissions.

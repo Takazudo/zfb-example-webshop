@@ -7,3 +7,6 @@ dist/
 zfb-tailwind-entry-*.css
 .DS_Store
 worktrees/
+
+# Cloudflare prebuilt output
+.cloudflare/
