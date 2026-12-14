@@ -192,7 +192,7 @@ This repo deploys to **Cloudflare Workers Static Assets**. ZFB builds the Worker
 - Main uses production mode, production D1 and the existing `zfb-example-webshop` Worker. The new canonical URL is https://zfb-example-webshop.zudolab.dev/. The old host stays active during cutover.
 - PRs use preview mode and the separate `webshop-preview` D1/Worker. A per-PR version upload produces a stable preview alias without changing production traffic or custom domains.
 
-The legacy `wrangler.toml` is used only by the local fixture workflow. CI configuration is in `cloudflare.config.ts`, with production-only domains and the existing D1 IDs in both modes.
+The legacy `wrangler.toml` is used only by the local fixture workflow. CI configuration is in `cloudflare.config.ts`, with the existing D1 IDs in both modes. Custom domains are dashboard-managed; CI does not write DNS or domain mappings.
 
 ### Post-deploy smoke test
 
@@ -251,7 +251,7 @@ these permissions:
 
 Set **Account Resources → Include → (your account)** and, for the Zone
 permission, **Zone Resources → Include → takazudomodular.com**. The Zone
-permission is what lets `cf deploy --prebuilt` apply the custom domains;
+production custom domains are configured separately in the dashboard;
 without it the deploy uploads the Worker and then fails on the route step. A
 single token can be shared across all `zfb-example-*` repos if it carries the
 union of every repo's permissions.
