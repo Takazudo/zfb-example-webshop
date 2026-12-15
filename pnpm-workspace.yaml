@@ -1,0 +1,11 @@
+# pnpm 11+ reads project settings from this file. `package.json#pnpm` is ignored.
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+
+# pnpm's default minimumReleaseAge (1440 minutes) stays in force for every
+# other package. Frozen installs honor this name glob; version-pinned
+# `@takazudo/...@x.y.z` entries do not, so the scope pattern is the exclusion.
+minimumReleaseAgeExclude:
+  - '@takazudo/*'

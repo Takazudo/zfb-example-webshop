@@ -87,8 +87,9 @@ checkout.
 
 ### Fresh checkout
 
-Requires **Node.js 24 or newer**. `@takazudo/zfb` 5.0 and later declare
-`engines.node` `>=24.0.0` (this repo's `package.json` matches that).
+Requires **Node.js 26.15.0 or newer** (`.nvmrc`) and **pnpm 12.29.0**
+(`packageManager` in `package.json`). `@takazudo/zfb` 5.0 and later declare
+`engines.node` `>=24.0.0`; this repo's own `engines.node` is `>=26.15.0`.
 
 ```sh
 git clone https://github.com/Takazudo/zfb-example-webshop.git
