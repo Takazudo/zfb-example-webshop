@@ -3,9 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.30.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=26.15.0"
   },
   "scripts": {
     "predev": "rm -rf dist .zfb .zfb-build",
@@ -31,12 +31,5 @@
     "typescript": "^5.9.3",
     "wrangler": "^4.121.0",
     "cf": "1.1.0"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "sharp",
-      "workerd"
-    ]
   }
 }
