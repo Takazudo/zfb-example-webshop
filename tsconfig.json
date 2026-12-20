@@ -12,8 +12,7 @@
     "resolveJsonModule": true,
     "types": ["node", "@cloudflare/workers-types"],
     "noEmit": true,
-    "skipLibCheck": true,
-    "baseUrl": "."
+    "skipLibCheck": true
   },
   "include": [
     "pages/**/*",
@@ -21,7 +20,8 @@
     "layouts/**/*",
     "lib/**/*",
     "styles/**/*",
-    "zfb.config.ts"
+    "zfb.config.ts",
+    "css.d.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }

@@ -9,3 +9,13 @@ allowBuilds:
 # `@takazudo/...@x.y.z` entries do not, so the scope pattern is the exclusion.
 minimumReleaseAgeExclude:
   - '@takazudo/*'
+
+# Vite+ 1.11.1: every `vite` in the graph resolves to the Vite+ core alias
+# so `@takazudo/zfb-adapter-cloudflare preview` and `@cloudflare/vite-plugin`
+# share one copy. Written to match `vp migrate`.
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.11.1
+
+overrides:
+  vite@*: "catalog:"
