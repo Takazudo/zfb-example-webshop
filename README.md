@@ -34,7 +34,7 @@ client-side JavaScript**. All interactivity is server round-trips.
 
 | Concern        | How                                                            |
 | -------------- | -------------------------------------------------------------- |
-| Framework      | zfb 8 — zudo-react (owned JSX runtime), zudo-wind (utilities)  |
+| Framework      | zfb 10 — zudo-react (owned JSX runtime), zudo-wind (utilities)  |
 | HTML rendering | `renderToString` from `@takazudo/zfb/zudo-react/server` (`lib/render.ts`) |
 | SSR routes     | `export const prerender = false` — run as a Cloudflare Worker  |
 | Worker binding | `env.DB` (D1) read via `getCloudflareContext<Env>()`           |
@@ -83,17 +83,25 @@ as prebuilt platform binaries via `@takazudo/zfb`'s optionalDependencies,
 so `pnpm install` is the whole setup — no source build, no sibling
 checkout.
 
+The site build stays on `zfb build`. Vite enters the graph through
+`@takazudo/zfb-adapter-cloudflare` (`preview` uses `vite` +
+`@cloudflare/vite-plugin`). That Vite copy is Vite+ 1.11.1
+(`vite-plus`, with `vite` overridden to `@voidzero-dev/vite-plus-core`).
+
 ## Local development
 
 ### Fresh checkout
 
-Requires **Node.js 26.15.0 or newer** (`.nvmrc`) and **pnpm 12.29.0**
-(`packageManager` in `package.json`). `@takazudo/zfb` 5.0 and later declare
-`engines.node` `>=24.0.0`; this repo's own `engines.node` is `>=26.15.0`.
+Requires **Node.js 26.13.1 or newer** and **pnpm 12.26.0**, matching
+`zudo-front-builder`. Pins live in `mise.toml` (`node` / `pnpm`),
+`package.json` (`engines.node`, `packageManager`), and CI. `@takazudo/zfb`
+5.0 and later declare `engines.node` `>=24.0.0`; this repo's own
+`engines.node` is `>=26.13.1`.
 
 ```sh
 git clone https://github.com/Takazudo/zfb-example-webshop.git
 cd zfb-example-webshop
+mise install             # Node.js 26.13.1 + pnpm 12.26.0 from mise.toml
 pnpm install
 pnpm build               # verify the setup end-to-end
 ```
@@ -274,9 +282,12 @@ Manual fallback summary:
    CI re-installs and re-deploys.
 
 A **major** zfb bump is a migration, not a version edit — e.g. 2.x → 3.0
-replaced Preact with zudo-react and Tailwind with zudo-wind. Follow the
-skill's major-bump steps and compare the running shop against the
-previous version before merging.
+replaced Preact with zudo-react and Tailwind with zudo-wind. zfb 10.0.0
+writes static output under decoded UTF-8 paths; this shop is fully SSR
+(`prerender = false`) so the build emits no static HTML pages, and the
+Worker plus hashed CSS assets are unchanged. Follow the skill's major-bump
+steps and compare the running shop against the previous version before
+merging.
 
 If the bump crosses a zfb release that changes `@takazudo/zfb-adapter-cloudflare`,
 manually re-test the catalogue (`/`) and `/cart` after deploy — those SSR-D1
